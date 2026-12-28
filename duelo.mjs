@@ -19,6 +19,7 @@ const JUGADAS = {
       '{g} pegó primero mientras {p} seguía cargando su golpe.',
       '{p} se tardó tanto en cargar que {g} le pegó y le sobró tiempo.',
       '{g} interrumpió a {p} con un golpe directo a la dignidad.',
+      '{p} se proyectó a media pelea y {g} aprovechó para pegarle.',
     ],
   },
   fuerte: {
@@ -30,6 +31,7 @@ const JUGADAS = {
       '{g} le partió el escudo a {p} como si fuera de cartón.',
       '{p} se cubrió, pero {g} le pegó con todo y escudo.',
       '{g} mandó a volar a {p} con escudo incluido.',
+      '{p} dijo "noespatanto" y {g} le rompió el escudo en la cara.',
     ],
   },
   defensa: {
@@ -41,6 +43,7 @@ const JUGADAS = {
       '{g} bloqueó el ataque y le devolvió el golpe a {p}.',
       '{p} atacó y se estrelló contra el escudo de {g}.',
       '{g} ni se movió. {p} todavía se está sobando la mano.',
+      '{p} pegó como cheems y {g} le devolvió el golpe sin despeinarse.',
     ],
   },
   especial: {
@@ -52,6 +55,7 @@ const JUGADAS = {
       '{g} soltó su golpe especial y {p} vio pasar toda su vida.',
       '{g} brilló, gritó algo en japonés y {p} salió volando.',
       '{p} no supo ni qué le pegó. Fue el especial de {g}.',
+      '{g} le pegó tan fuerte a {p} que terminó contando sus traumas. Bien proyectada.',
     ],
   },
 };
@@ -60,9 +64,10 @@ const FRASES_CHOQUE = [
   'Los dos pensaron lo mismo y chocaron de frente.',
   'Se pegaron al mismo tiempo. Nadie quedó contento.',
   'Choque total, a los dos les dolió.',
+  'Los dos dijeron "noespatanto", pero sí les dolió.',
 ];
 const FRASES_DOBLE_DEFENSA = [
-  'Los dos se cubrieron y se quedaron viendo feo.',
+  'Los dos quedaron chens.',
   'Doble defensa. El público empieza a bostezar.',
 ];
 
