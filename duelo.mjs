@@ -18,6 +18,7 @@ const JUGADAS = {
     frases: [
       '{g} pegó primero mientras {p} seguía cargando su golpe.',
       '{p} se tardó tanto en cargar que {g} le pegó y le sobró tiempo.',
+      '{p} alcanzó a decir no papu :"v antes de que {g} le pegara.',
       '{g} interrumpió a {p} con un golpe directo a la dignidad.',
       '{p} se proyectó a media pelea y {g} aprovechó para pegarle.',
     ],
@@ -43,7 +44,6 @@ const JUGADAS = {
       '{g} bloqueó el ataque y le devolvió el golpe a {p}.',
       '{p} atacó y se estrelló contra el escudo de {g}.',
       '{g} ni se movió. {p} todavía se está sobando la mano.',
-      '{p} pegó como cheems y {g} le devolvió el golpe sin despeinarse.',
     ],
   },
   especial: {
@@ -55,7 +55,7 @@ const JUGADAS = {
       '{g} soltó su golpe especial y {p} vio pasar toda su vida.',
       '{g} brilló, gritó algo en japonés y {p} salió volando.',
       '{p} no supo ni qué le pegó. Fue el especial de {g}.',
-      '{g} le pegó tan fuerte a {p} que terminó contando sus traumas. Bien proyectada.',
+      '{g} le pegó tan fuerte a {p} que terminó contando sus traumas. Buena proyectada.',
     ],
   },
 };
