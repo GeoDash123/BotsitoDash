@@ -47,7 +47,9 @@ export default {
         '--', url,
       ], { timeout: 120_000 });
 
-      const [archivo] = await readdir(carpeta);
+      // Si el video o el audio pasa del límite, yt-dlp deja el otro suelto como
+      // "video.f140.m4a"; el archivo completo siempre queda como "video.ext"
+      const archivo = (await readdir(carpeta)).find((f) => /^video\.[^.]+$/.test(f));
       const ruta = archivo && path.join(carpeta, archivo);
       if (!ruta || (await stat(ruta)).size > LIMITE) {
         return await i.editReply('No se puede: es muy pesado, muy largo, en vivo o +18.');
