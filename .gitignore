@@ -5,3 +5,4 @@ node_modules/
 *.log
 cookies.txt
 historial-*.json*
+tags*.json*
