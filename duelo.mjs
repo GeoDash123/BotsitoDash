@@ -1,21 +1,100 @@
 import { ApplicationCommandOptionType, ButtonStyle, ComponentType, MessageFlags } from 'discord.js';
 
-const VIDAS = 3;
+const VIDA = 100;
+const ENERGIA = 2; // rondas ganadas para poder usar el especial
 const MAX_RONDAS = 10; // junto con TURNO evita pasar los 15 minutos que Discord deja editar la respuesta
 const TURNO = 60_000; // tiempo para aceptar el reto y para elegir en cada ronda
+const PROB_CRITICO = 0.15;
+const PROB_EVENTO = 0.35;
+const CURACION = 20;
 
-// Cada jugada le gana a una y pierde contra la otra
+// En las frases, {g} es quien gana la ronda y {p} quien la pierde
 const JUGADAS = {
-  ataque: { nombre: 'Ataque', emoji: '⚔️', leGanaA: 'fuerte', texto: 'atacó antes de que saliera el golpe fuerte' },
-  fuerte: { nombre: 'Golpe fuerte', emoji: '💥', leGanaA: 'defensa', texto: 'rompió la defensa' },
-  defensa: { nombre: 'Defensa', emoji: '🛡️', leGanaA: 'ataque', texto: 'bloqueó el ataque y contraatacó' },
+  ataque: {
+    nombre: 'Ataque',
+    emoji: '⚔️',
+    leGanaA: ['fuerte'],
+    dano: [15, 25],
+    frases: [
+      '{g} pegó primero mientras {p} seguía cargando su golpe.',
+      '{p} se tardó tanto en cargar que {g} le pegó y le sobró tiempo.',
+      '{g} interrumpió a {p} con un golpe directo a la dignidad.',
+    ],
+  },
+  fuerte: {
+    nombre: 'Golpe fuerte',
+    emoji: '💥',
+    leGanaA: ['defensa'],
+    dano: [22, 32],
+    frases: [
+      '{g} le partió el escudo a {p} como si fuera de cartón.',
+      '{p} se cubrió, pero {g} le pegó con todo y escudo.',
+      '{g} mandó a volar a {p} con escudo incluido.',
+    ],
+  },
+  defensa: {
+    nombre: 'Defensa',
+    emoji: '🛡️',
+    leGanaA: ['ataque'],
+    dano: [12, 22],
+    frases: [
+      '{g} bloqueó el ataque y le devolvió el golpe a {p}.',
+      '{p} atacó y se estrelló contra el escudo de {g}.',
+      '{g} ni se movió. {p} todavía se está sobando la mano.',
+    ],
+  },
+  especial: {
+    nombre: 'Especial',
+    emoji: '🌟',
+    leGanaA: ['ataque', 'fuerte', 'defensa'],
+    dano: [30, 40],
+    frases: [
+      '{g} soltó su golpe especial y {p} vio pasar toda su vida.',
+      '{g} brilló, gritó algo en japonés y {p} salió volando.',
+      '{p} no supo ni qué le pegó. Fue el especial de {g}.',
+    ],
+  },
 };
 
-const REGLAS = '⚔️ le gana a 💥 · 💥 le gana a 🛡️ · 🛡️ le gana a ⚔️';
+const FRASES_CHOQUE = [
+  'Los dos pensaron lo mismo y chocaron de frente.',
+  'Se pegaron al mismo tiempo. Nadie quedó contento.',
+  'Choque total, a los dos les dolió.',
+];
+const FRASES_DOBLE_DEFENSA = [
+  'Los dos se cubrieron y se quedaron viendo feo.',
+  'Doble defensa. El público empieza a bostezar.',
+];
+
+// Se anuncian al empezar la ronda y solo duran esa ronda
+const EVENTOS = {
+  doble: '🔥 **Daño doble:** todos los golpes de esta ronda duelen el doble.',
+  critico: '🎯 **Crítico seguro:** quien gane esta ronda pega crítico.',
+  pocion: `🧪 **Poción:** quien gane esta ronda se cura ${CURACION} de vida.`,
+  rayo: '⚡ **Rayo:** quien gane esta ronda llena su energía.',
+};
+
+const REGLAS = [
+  '⚔️ Ataque le gana a 💥 Golpe fuerte',
+  '💥 Golpe fuerte le gana a 🛡️ Defensa',
+  '🛡️ Defensa le gana a ⚔️ Ataque',
+  `🌟 Especial les gana a todas (necesita ${ENERGIA} ⚡)`,
+].join('\n');
+
+const alAzar = (lista) => lista[Math.floor(Math.random() * lista.length)];
+const entre = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+
+function crearBarra(vida) {
+  const llenos = Math.ceil(vida / (VIDA / 10));
+  const color = vida > 50 ? '🟩' : vida > 25 ? '🟨' : '🟥';
+  return color.repeat(llenos) + '⬛'.repeat(10 - llenos);
+}
 
 const crearFila = (...botones) => [{
   type: ComponentType.ActionRow,
-  components: botones.map(([customId, label, emoji, style]) => ({ type: ComponentType.Button, customId, label, emoji: { name: emoji }, style })),
+  components: botones.map(([customId, label, emoji, style, disabled = false]) => (
+    { type: ComponentType.Button, customId, label, emoji: { name: emoji }, style, disabled }
+  )),
 }];
 
 export default {
@@ -34,9 +113,10 @@ export default {
     if (rival.bot) return rechazar('No puedes retar a un bot.');
     if (!i.options.getMember('usuario')) return rechazar('Esa persona no está en el server.');
 
-    const jugadores = [i.user, rival].map(({ id }) => ({ id, vidas: VIDAS, jugada: null }));
+    const jugadores = [i.user, rival].map(({ id }) => ({ id, vida: VIDA, energia: 0, jugada: null }));
     const [retador, retado] = jugadores;
     let ronda = 0; // 0 mientras no acepten el reto
+    let evento = null; // clave de EVENTOS, si hay uno en esta ronda
     let resumen = ''; // lo que pasó en la última ronda
     let final = null; // texto con el resultado cuando el duelo termina
     let limite;
@@ -51,7 +131,10 @@ export default {
             title: '⚔️ Duelo',
             description: final ?? `<@${retador.id}> retó a <@${retado.id}>.\nEl reto vence ${cuenta}.`,
             color: 0xed4245,
-            fields: final ? [] : [{ name: 'Reglas', value: `${VIDAS} vidas cada uno. Quien pierde la ronda pierde una vida.\n${REGLAS}` }],
+            fields: final ? [] : [
+              { name: 'Cómo se juega', value: `Los dos tienen ${VIDA} de vida y eligen su jugada en secreto. Ganar una ronda da 1 ⚡.` },
+              { name: '¿Quién le gana a quién?', value: REGLAS },
+            ],
           }],
           components: final ? [] : crearFila(
             ['duelo_aceptar', 'Aceptar', '✅', ButtonStyle.Success],
@@ -60,20 +143,29 @@ export default {
         };
       }
 
-      const marcador = jugadores.map(({ id, vidas, jugada }) => {
+      const marcador = jugadores.map(({ id, vida, energia, jugada }) => {
         const estado = final ? '' : jugada ? ' · ✅ ya eligió' : ' · 🤔 eligiendo';
-        return `${'❤️'.repeat(vidas)}${'🖤'.repeat(VIDAS - vidas)} <@${id}>${estado}`;
+        return `<@${id}>${estado}\n${crearBarra(vida)} **${vida}** · ⚡ ${energia}/${ENERGIA}`;
       });
+      const partes = [
+        marcador.join('\n'),
+        resumen,
+        !final && EVENTOS[evento],
+        final ?? `Elijan su jugada, el tiempo se acaba ${cuenta}.`,
+      ];
+      const hayEspecial = jugadores.some((j) => j.energia >= ENERGIA);
       return {
         embeds: [{
           title: final ? '⚔️ Fin del duelo' : `⚔️ Duelo · Ronda ${ronda} de ${MAX_RONDAS}`,
-          description: [marcador.join('\n'), resumen, final ?? `Elijan su jugada, el tiempo se acaba ${cuenta}.`].filter(Boolean).join('\n\n'),
+          description: partes.filter(Boolean).join('\n\n'),
           color: final ? 0xfee75c : 0xed4245,
-          footer: final ? undefined : { text: REGLAS },
+          fields: final ? [] : [{ name: '¿Quién le gana a quién?', value: REGLAS }],
         }],
         // El número de ronda evita que un doble clic cuente para la ronda siguiente
         components: final ? [] : crearFila(...Object.entries(JUGADAS).map(
-          ([clave, { nombre, emoji }]) => [`duelo_${clave}_${ronda}`, nombre, emoji, ButtonStyle.Secondary]
+          ([clave, { nombre, emoji }]) => (clave === 'especial'
+            ? [`duelo_${clave}_${ronda}`, nombre, emoji, ButtonStyle.Primary, !hayEspecial]
+            : [`duelo_${clave}_${ronda}`, nombre, emoji, ButtonStyle.Secondary])
         )),
       };
     };
@@ -99,25 +191,65 @@ export default {
 
     const siguienteRonda = () => {
       ronda++;
+      evento = ronda > 1 && Math.random() < PROB_EVENTO ? alAzar(Object.keys(EVENTOS)) : null;
       for (const j of jugadores) j.jugada = null;
       iniciarReloj();
+    };
+
+    const quitarVida = (jugador, dano) => {
+      const total = evento === 'doble' ? dano * 2 : dano;
+      jugador.vida = Math.max(0, jugador.vida - total);
+      return total;
+    };
+
+    // Los dos eligieron lo mismo
+    const chocar = (jugada) => {
+      if (jugada === 'defensa') return alAzar(FRASES_DOBLE_DEFENSA);
+      const dano = entre(5, 10);
+      const [quitado] = jugadores.map((j) => quitarVida(j, dano));
+      return `${alAzar(FRASES_CHOQUE)}\nLos dos pierden **${quitado}** de vida.`;
+    };
+
+    const golpear = (gana, pierde) => {
+      const { dano, frases } = JUGADAS[gana.jugada];
+      const critico = evento === 'critico' || Math.random() < PROB_CRITICO;
+      const quitado = quitarVida(pierde, Math.round(entre(...dano) * (critico ? 1.5 : 1)));
+      const lineas = [
+        alAzar(frases).replaceAll('{g}', `<@${gana.id}>`).replaceAll('{p}', `<@${pierde.id}>`),
+        `${critico ? '💢 **¡Crítico!** ' : ''}<@${pierde.id}> pierde **${quitado}** de vida.`,
+      ];
+
+      // El especial gasta la energía, así que ganar con él no la carga
+      if (gana.jugada !== 'especial') gana.energia = Math.min(ENERGIA, gana.energia + 1);
+      if (evento === 'rayo') {
+        gana.energia = ENERGIA;
+        lineas.push(`⚡ <@${gana.id}> llenó su energía.`);
+      }
+      if (evento === 'pocion') {
+        const antes = gana.vida;
+        gana.vida = Math.min(VIDA, gana.vida + CURACION);
+        if (gana.vida > antes) lineas.push(`🧪 <@${gana.id}> recupera **${gana.vida - antes}** de vida.`);
+      }
+      return lineas.join('\n');
     };
 
     const resolverRonda = () => {
       const [a, b] = jugadores;
       const eligieron = jugadores.map((j) => `<@${j.id}> ${JUGADAS[j.jugada].emoji}`).join(' contra ');
-      if (a.jugada === b.jugada) {
-        resumen = `**Ronda ${ronda}:** ${eligieron}\nEmpate, nadie pierde vidas.`;
-      } else {
-        const [gana, pierde] = JUGADAS[a.jugada].leGanaA === b.jugada ? [a, b] : [b, a];
-        pierde.vidas--;
-        resumen = `**Ronda ${ronda}:** ${eligieron}\n<@${gana.id}> ${JUGADAS[gana.jugada].texto}.`;
-        if (!pierde.vidas) return terminar(`🏆 ¡Gana <@${gana.id}>!`);
-      }
+      for (const j of jugadores) if (j.jugada === 'especial') j.energia = 0;
 
+      let relato;
+      if (a.jugada === b.jugada) relato = chocar(a.jugada);
+      else if (JUGADAS[a.jugada].leGanaA.includes(b.jugada)) relato = golpear(a, b);
+      else relato = golpear(b, a);
+      resumen = `**Ronda ${ronda}:** ${eligieron}\n${relato}`;
+
+      const enPie = jugadores.filter((j) => j.vida);
+      if (!enPie.length) return terminar('🤝 ¡Cayeron los dos! El duelo queda en empate.');
+      if (enPie.length === 1) return terminar(`🏆 ¡Gana <@${enPie[0].id}>!`);
       if (ronda < MAX_RONDAS) return siguienteRonda();
-      if (a.vidas === b.vidas) return terminar('🤝 Se acabaron las rondas y quedaron empatados.');
-      terminar(`🏆 Se acabaron las rondas. ¡Gana <@${(a.vidas > b.vidas ? a : b).id}> por tener más vidas!`);
+      if (a.vida === b.vida) return terminar('🤝 Se acabaron las rondas y quedaron empatados.');
+      terminar(`🏆 Se acabaron las rondas. ¡Gana <@${(a.vida > b.vida ? a : b).id}> por tener más vida!`);
     };
 
     // Cambia el duelo según el botón. Si no se puede usar, devuelve el motivo
@@ -141,6 +273,7 @@ export default {
 
       if (Number(numero) !== ronda) return; // clic atrasado de otra ronda
       if (jugador.jugada) return 'Ya elegiste, espera a tu rival.';
+      if (accion === 'especial' && jugador.energia < ENERGIA) return `Te falta energía: tienes ${jugador.energia} de ${ENERGIA} ⚡.`;
       jugador.jugada = accion;
       if (jugadores.every((j) => j.jugada)) resolverRonda();
     };
