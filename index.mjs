@@ -1,6 +1,7 @@
 import { Client, Events, GatewayIntentBits, ApplicationCommandOptionType, MessageFlags } from 'discord.js';
 import descargar from './descargar.mjs';
 import audio from './audio.mjs';
+import img from './img.mjs';
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -114,6 +115,7 @@ const comandos = [
           {
             name: '🎉 Diversión',
             value: [
+              '`/img [TEXTO]` busca imágenes en Google',
               '`/neko` manda una neko al azar',
               '`/proyectarse` te proyectas con un GIF',
               '`/decir [TEXTO]` el bot repite lo que escribas',
@@ -136,6 +138,8 @@ for (const name of ['descargar', 'download', 'dl']) {
 }
 
 comandos.push(audio);
+
+comandos.push(img);
 
 comandos.push({ ...audio, name: 'saturar', description: 'Extrae el audio y lo satura' });
 
