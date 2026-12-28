@@ -124,8 +124,9 @@ const FRASE_POCION_SOBRANTE = '🧪 {g} recordó que tenía una poción, pero ya
 // Evento aparte y más raro: a uno de los dos no le toca jugar
 const AVISO_QUIETO = '{p} SE QUEDO QUIETO y pierde turno 👀';
 const FRASES_QUIETO = [
-  '{g} aprovechó que {p} estaba en las nubes y le pegó gratis.',
-  '{p} seguía cargando como internet de rancho y {g} le pegó sin prisa.',
+  '{p} se quedó contestándole 👀 y {g} le pegó gratis.',
+  'A {p} lo regañaron y se está disculpando 👀 {g} no perdonó.',
+  '{g} le pegó a {p} a medio mensaje. Todavía dice "escribiendo..." 👀',
 ];
 
 const QUIETO = 'quieto'; // jugada de quien pierde el turno
