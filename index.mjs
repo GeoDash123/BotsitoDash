@@ -1,0 +1,163 @@
+import { Client, Events, GatewayIntentBits, ApplicationCommandOptionType, MessageFlags } from 'discord.js';
+import descargar from './descargar.mjs';
+import audio from './audio.mjs';
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+
+const comandos = [
+  {
+    name: 'neko',
+    description: 'Manda una neko al azar',
+    ejecutar: async (i) => {
+      await i.deferReply();
+
+      try {
+        const res = await fetch(
+          `https://api.nekosia.cat/api/v1/images/catgirl?rating=safe&session=id&id=${i.user.id}`,
+          { signal: AbortSignal.timeout(10_000) }
+        );
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message);
+
+        const artista = data.attribution?.artist?.username;
+
+        await i.editReply({
+          embeds: [{
+            title: 'Neko 🐱',
+            url: data.source?.url ?? undefined,
+            color: data.colors?.main ? parseInt(data.colors.main.slice(1), 16) : undefined,
+            image: { url: data.image.compressed.url },
+            footer: { text: artista ? `Arte de ${artista}` : 'Vía Nekosia' },
+          }],
+        });
+      } catch (error) {
+        console.error(error);
+        await i.editReply('No pude conseguir una neko, intenta de nuevo.');
+      }
+    },
+  },
+  {
+    name: 'proyectarse',
+    description: 'Te proyectas',
+    ejecutar: (i) => {
+      const gifs = [
+        'https://media.giphy.com/media/DvRqzITM6Z6pODrW1Y/giphy.gif',
+        'https://media.giphy.com/media/fGcbkQr33E8x4nFR8L/giphy.gif',
+        'https://media.giphy.com/media/uYMTx6c51DKgoNuaeN/giphy.gif',
+        'https://media.giphy.com/media/todf3yPtHPe5jgFArd/giphy.gif',
+        'https://media.giphy.com/media/dlSgtDm2LCkHu3xbh9/giphy.gif',
+        'https://media.giphy.com/media/8jGQVhsc20LN7ThIOQ/giphy.gif',
+        'https://media.giphy.com/media/aAII8EtVv28aC4WZgJ/giphy.gif',
+        'https://media.giphy.com/media/DQ6N8dq4DXEyTlDlaU/giphy.gif',
+        'https://media.giphy.com/media/SyDmM89TjLE2shTsfY/giphy.gif',
+        'https://media.giphy.com/media/bmvSjJJShLhaFP6Hmy/giphy.gif',
+        'https://media.giphy.com/media/VHyjmdK0NyFctLvc96/giphy.gif',
+        'https://media.giphy.com/media/otH9mqhJZV3SELARBe/giphy.gif',
+        'https://media.giphy.com/media/q4eXnb3AanIivD6Q0j/giphy.gif',
+        'https://media.giphy.com/media/823x6pHFCWgIPYJice/giphy.gif',
+      ];
+      const gif = gifs[Math.floor(Math.random() * gifs.length)];
+
+      return i.reply({
+        content: `*${i.user.displayName}* se está proyectando`,
+        embeds: [{ image: { url: gif } }],
+      });
+    },
+  },
+  {
+    name: 'theweeknd',
+    description: 'Andrik sabe para que es',
+    ejecutar: (i) => {
+      const gifs = [
+        'https://media.giphy.com/media/KB7Moe2Oj0BXeDjvDp/giphy.gif',
+        'https://media.giphy.com/media/2KVfyCSkwyh4IWNHHk/giphy.gif',
+      ];
+      const gif = gifs[Math.floor(Math.random() * gifs.length)];
+
+      return i.reply({
+        content: `CUT TO THE WEEKND`,
+        embeds: [{ image: { url: gif } }],
+      });
+    },
+  },
+  {
+    name: 'decir',
+    description: 'Repite lo que escribas',
+    options: [
+      {
+        name: 'texto',
+        description: 'Lo que quieres que diga',
+        type: ApplicationCommandOptionType.String,
+        required: true,
+      },
+    ],
+    responder: (i) => i.options.getString('texto'),
+  },
+    {
+    name: 'ayuda',
+    description: 'Muestra cómo usar el bot',
+    ejecutar: (i) => i.reply({
+      embeds: [{
+        title: '📖 Cómo usar el bot',
+        description: 'Escribe `/` y elige un comando de la lista.',
+        color: 0x5865f2,
+        fields: [
+          {
+            name: '📥 Descargas',
+            value: [
+              '`/descargar [URL]` descarga un video (también `/download` y `/dl`)',
+              '`/audio [URL]` extrae el audio en MP3',
+              '`/saturar [URL]` extrae el audio y lo satura',
+            ].join('\n'),
+          },
+          {
+            name: '🎉 Diversión',
+            value: [
+              '`/neko` manda una neko al azar',
+              '`/proyectarse` te proyectas con un GIF',
+              '`/decir [TEXTO]` el bot repite lo que escribas',
+              '`/theweeknd` no me acuerdo',
+            ].join('\n'),
+          },
+          {
+            name: 'ℹ️ Sobre las descargas',
+            value: 'Se pueden descargar de YouTube, TikTok, Facebook e Instagram.',
+          },
+        ],
+      }],
+      flags: MessageFlags.Ephemeral, // solo lo ve quien pidió la ayuda
+    }),
+  },
+];
+
+for (const name of ['descargar', 'download', 'dl']) {
+  comandos.push({ ...descargar, name });
+}
+
+comandos.push(audio);
+
+comandos.push({ ...audio, name: 'saturar', description: 'Extrae el audio y lo satura' });
+
+client.once(Events.ClientReady, async (c) => {
+  const guild = await c.guilds.fetch(process.env.GUILD_ID);
+  await guild.commands.set(
+    comandos.map(({ responder, ejecutar, ...datos }) => datos)
+  );
+  console.log(`Conectado como ${c.user.tag}`);
+});
+
+client.on(Events.InteractionCreate, async (interaction) => {
+  if (!interaction.isChatInputCommand()) return;
+
+  const comando = comandos.find((c) => c.name === interaction.commandName);
+  if (!comando) return;
+
+  if (comando.ejecutar) return comando.ejecutar(interaction);
+
+  await interaction.reply({
+    content: comando.responder(interaction),
+    allowedMentions: { parse: ['users'] }, // evita que /decir haga @everyone
+  });
+});
+
+client.login(process.env.DISCORD_TOKEN);
