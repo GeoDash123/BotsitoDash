@@ -1,4 +1,5 @@
 import { ApplicationCommandOptionType, ButtonStyle, ComponentType, MessageFlags } from 'discord.js';
+import { guardarDuelo, verMarcador } from './historial.mjs';
 
 const VIDA = 100;
 const ENERGIA = 2; // rondas ganadas para poder usar el especial
@@ -55,6 +56,7 @@ const JUGADAS = {
       '{g} soltó su golpe especial y {p} vio pasar toda su vida.',
       '{g} brilló, gritó algo en japonés y {p} salió volando.',
       '{p} no supo ni qué le pegó. Fue el especial de {g}.',
+      '{g} le preguntó a {p} si quería pasar un "bad time" y no esperó la respuesta.',
       '{g} le pegó tan fuerte a {p} que terminó contando sus traumas. Buena proyectada.',
     ],
   },
@@ -67,8 +69,23 @@ const FRASES_CHOQUE = [
   'Los dos dijeron "noespatanto", pero sí les dolió.',
 ];
 const FRASES_DOBLE_DEFENSA = [
-  'Los dos quedaron chens.',
+  'Ambos se defienden, quedaron :chens:',
   'Doble defensa. El público empieza a bostezar.',
+];
+
+// Cuando se acaba el tiempo. {g} es quien sí eligió y {p} quien no
+const FRASES_ABANDONO = [
+  '{p} se quedó pensando tanto que {g} ganó sin despeinarse.',
+  '{p} se fue por los cigarros y no volvió. {g} gana por abandono.',
+  '{g} se cansó de esperar a {p} y se llevó el duelo.',
+];
+const FRASES_NADIE = [
+  'Los dos se quedaron dormidos a media pelea. El duelo se cancela.',
+  'Nadie se movió en un minuto. El público pidió su reembolso y se fue.',
+];
+const FRASES_SIN_RESPUESTA = [
+  '{p} dejó en visto el reto de {g}.',
+  '{g} se quedó esperando y {p} nunca apareció.',
 ];
 
 // Se anuncian al empezar la ronda y solo duran esa ronda
@@ -87,6 +104,7 @@ const REGLAS = [
 ].join('\n');
 
 const alAzar = (lista) => lista[Math.floor(Math.random() * lista.length)];
+const ponerNombres = (frase, g, p) => frase.replaceAll('{g}', `<@${g.id}>`).replaceAll('{p}', `<@${p.id}>`);
 const entre = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
 
 function crearBarra(vida) {
@@ -120,6 +138,7 @@ export default {
 
     const jugadores = [i.user, rival].map(({ id }) => ({ id, vida: VIDA, energia: 0, jugada: null }));
     const [retador, retado] = jugadores;
+    const botId = i.client.user.id;
     let ronda = 0; // 0 mientras no acepten el reto
     let evento = null; // clave de EVENTOS, si hay uno en esta ronda
     let resumen = ''; // lo que pasó en la última ronda
@@ -127,6 +146,18 @@ export default {
     let limite;
     let reloj;
     let colector;
+
+    // Discord no convierte los :emojis: que escribe un bot, hay que mandarlos con su ID
+    const ponerEmojis = (frase) => frase.replace(/:(\w+):/g, (texto, nombre) => (
+      i.guild?.emojis.cache.find((e) => e.name === nombre)?.toString() ?? texto
+    ));
+
+    const crearHistorial = () => {
+      const marcador = verMarcador(botId, retador.id, retado.id);
+      if (!marcador) return [];
+      const victorias = jugadores.map(({ id }) => `<@${id}> **${marcador[id]}**`).join(' · ');
+      return [{ name: '📜 Historial entre ustedes', value: `${victorias} · Empates **${marcador.empates}**` }];
+    };
 
     const crearMensaje = () => {
       const cuenta = `<t:${Math.floor(limite / 1000)}:R>`;
@@ -139,6 +170,7 @@ export default {
             fields: final ? [] : [
               { name: 'Cómo se juega', value: `Los dos tienen ${VIDA} de vida y eligen su jugada en secreto. Ganar una ronda da 1 ⚡.` },
               { name: '¿Quién le gana a quién?', value: REGLAS },
+              ...crearHistorial(),
             ],
           }],
           components: final ? [] : crearFila(
@@ -164,7 +196,7 @@ export default {
           title: final ? '⚔️ Fin del duelo' : `⚔️ Duelo · Ronda ${ronda} de ${MAX_RONDAS}`,
           description: partes.filter(Boolean).join('\n\n'),
           color: final ? 0xfee75c : 0xed4245,
-          fields: final ? [] : [{ name: '¿Quién le gana a quién?', value: REGLAS }],
+          fields: final ? crearHistorial() : [{ name: '¿Quién le gana a quién?', value: REGLAS }],
         }],
         // El número de ronda evita que un doble clic cuente para la ronda siguiente
         components: final ? [] : crearFila(...Object.entries(JUGADAS).map(
@@ -180,11 +212,26 @@ export default {
       colector.stop();
     };
 
+    // Termina y lo suma al historial. Sin ganador es un empate
+    const terminarYGuardar = (texto, ganador = null) => {
+      terminar(texto);
+      try {
+        guardarDuelo(botId, retador.id, retado.id, ganador?.id ?? null);
+      } catch (error) {
+        console.error('No pude guardar el duelo:', error); // el resultado se muestra igual
+      }
+    };
+
     const seAcaboElTiempo = () => {
-      const listos = jugadores.filter((j) => j.jugada);
-      if (!ronda) terminar(`<@${retado.id}> no respondió al reto de <@${retador.id}>.`);
-      else if (listos.length) terminar(`⏰ El otro no eligió a tiempo. 🏆 ¡Gana <@${listos[0].id}>!`);
-      else terminar('⏰ Nadie eligió a tiempo, el duelo se canceló.');
+      const listo = jugadores.find((j) => j.jugada);
+      if (!ronda) {
+        terminar(`⏰ ${ponerNombres(alAzar(FRASES_SIN_RESPUESTA), retador, retado)}`);
+      } else if (listo) {
+        const ausente = jugadores.find((j) => j !== listo);
+        terminarYGuardar(`⏰ ${ponerNombres(alAzar(FRASES_ABANDONO), listo, ausente)}\n🏆 ¡Gana <@${listo.id}>!`, listo);
+      } else {
+        terminar(`⏰ ${alAzar(FRASES_NADIE)}`);
+      }
       i.editReply(crearMensaje()).catch((error) => console.error('Error al cerrar /duelo:', error));
     };
 
@@ -209,7 +256,7 @@ export default {
 
     // Los dos eligieron lo mismo
     const chocar = (jugada) => {
-      if (jugada === 'defensa') return alAzar(FRASES_DOBLE_DEFENSA);
+      if (jugada === 'defensa') return ponerEmojis(alAzar(FRASES_DOBLE_DEFENSA));
       const dano = entre(5, 10);
       const [quitado] = jugadores.map((j) => quitarVida(j, dano));
       return `${alAzar(FRASES_CHOQUE)}\nLos dos pierden **${quitado}** de vida.`;
@@ -220,7 +267,7 @@ export default {
       const critico = evento === 'critico' || Math.random() < PROB_CRITICO;
       const quitado = quitarVida(pierde, Math.round(entre(...dano) * (critico ? 1.5 : 1)));
       const lineas = [
-        alAzar(frases).replaceAll('{g}', `<@${gana.id}>`).replaceAll('{p}', `<@${pierde.id}>`),
+        ponerNombres(alAzar(frases), gana, pierde),
         `${critico ? '💢 **¡Crítico!** ' : ''}<@${pierde.id}> pierde **${quitado}** de vida.`,
       ];
 
@@ -250,11 +297,12 @@ export default {
       resumen = `**Ronda ${ronda}:** ${eligieron}\n${relato}`;
 
       const enPie = jugadores.filter((j) => j.vida);
-      if (!enPie.length) return terminar('🤝 ¡Cayeron los dos! El duelo queda en empate.');
-      if (enPie.length === 1) return terminar(`🏆 ¡Gana <@${enPie[0].id}>!`);
+      if (!enPie.length) return terminarYGuardar('🤝 ¡Cayeron los dos! El duelo queda en empate.');
+      if (enPie.length === 1) return terminarYGuardar(`🏆 ¡Gana <@${enPie[0].id}>!`, enPie[0]);
       if (ronda < MAX_RONDAS) return siguienteRonda();
-      if (a.vida === b.vida) return terminar('🤝 Se acabaron las rondas y quedaron empatados.');
-      terminar(`🏆 Se acabaron las rondas. ¡Gana <@${(a.vida > b.vida ? a : b).id}> por tener más vida!`);
+      if (a.vida === b.vida) return terminarYGuardar('🤝 Se acabaron las rondas y quedaron empatados.');
+      const ganador = a.vida > b.vida ? a : b;
+      terminarYGuardar(`🏆 Se acabaron las rondas. ¡Gana <@${ganador.id}> por tener más vida!`, ganador);
     };
 
     // Cambia el duelo según el botón. Si no se puede usar, devuelve el motivo
