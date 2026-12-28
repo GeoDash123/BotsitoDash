@@ -1,13 +1,13 @@
 import { ApplicationCommandOptionType, ButtonStyle, ComponentType, MessageFlags } from 'discord.js';
 import { guardarDuelo, verMarcador } from './historial.mjs';
 
-const VIDA = 200;
+const VIDA = 100;
 const ENERGIA = 2; // turnos ganados para poder usar el especial
 const TIEMPO = 60_000; // tiempo para aceptar el reto y para elegir en cada turno
 const PROB_CRITICO = 0.15;
 const PROB_EVENTO = 0.16; // se reparte entre los de EVENTOS
 const PROB_QUIETO = 0.02;
-const CURACION = 40;
+const CURACION = 20;
 
 // En las frases, {g} es quien gana el turno y {p} quien la pierde
 const JUGADAS = {
