@@ -223,6 +223,7 @@ async function migrar(i) {
       ].filter(Boolean).join('\n'),
       files: secciones.length ? [{ attachment: Buffer.from(secciones.join('\r\n\r\n')), name: 'tags-rotos.txt' }] : [],
     });
+    if (datos.migracion === 'hecha') await quitarMigrate(i.guild);
   } finally {
     migrando = false;
   }
@@ -346,27 +347,54 @@ const opcionNombre = (extra) => ({
   ...extra,
 });
 
+function faltaMigrar() {
+  try {
+    return cargar().migracion === 'pendiente';
+  } catch (error) {
+    console.error('No pude leer tags.json:', error); // los demás comandos del bot deben seguir funcionando
+    return false;
+  }
+}
+
+// "migrate" solo aparece mientras haya tags de NotSoBot sin revisar
+const crearOpciones = () => [
+  subcomando('usar', 'Manda un tag', [opcionNombre({ autocomplete: true })]),
+  subcomando('list', 'Muestra todos los tags, o solo los de una persona', [{
+    name: 'usuario',
+    description: 'De quién quieres ver los tags. Vacío muestra los de todos',
+    type: ApplicationCommandOptionType.User,
+  }]),
+  subcomando('add', 'Agrega un tag nuevo', [opcionNombre(), {
+    name: 'enlace',
+    description: 'Enlace del video, foto o audio',
+    type: ApplicationCommandOptionType.String,
+    required: true,
+    maxLength: MAX_TEXTO,
+  }]),
+  subcomando('remove', 'Elimina un tag tuyo', [opcionNombre({ autocomplete: true })]),
+  subcomando('random', 'Manda un tag al azar'),
+  ...(faltaMigrar()
+    ? [subcomando('migrate', 'Revisa los tags de NotSoBot y elimina los rotos. Solo funciona una vez')]
+    : []),
+];
+
+// Vuelve a registrar /tag y /t, ya sin "migrate"
+async function quitarMigrate(guild) {
+  try {
+    const registrados = await guild.commands.fetch();
+    for (const comando of registrados.filter((c) => ['tag', 't'].includes(c.name)).values()) {
+      await comando.edit({ options: crearOpciones() });
+    }
+  } catch (error) {
+    // No importa: ya no funciona, y desaparece al reiniciar el bot
+    console.error('No pude quitar /tag migrate de la lista:', error);
+  }
+}
+
 export default {
   name: 'tag',
   description: 'Guarda y manda videos, fotos y audios',
-  options: [
-    subcomando('usar', 'Manda un tag', [opcionNombre({ autocomplete: true })]),
-    subcomando('list', 'Muestra todos los tags, o solo los de una persona', [{
-      name: 'usuario',
-      description: 'De quién quieres ver los tags. Vacío muestra los de todos',
-      type: ApplicationCommandOptionType.User,
-    }]),
-    subcomando('add', 'Agrega un tag nuevo', [opcionNombre(), {
-      name: 'enlace',
-      description: 'Enlace del video, foto o audio',
-      type: ApplicationCommandOptionType.String,
-      required: true,
-      maxLength: MAX_TEXTO,
-    }]),
-    subcomando('remove', 'Elimina un tag tuyo', [opcionNombre({ autocomplete: true })]),
-    subcomando('random', 'Manda un tag al azar'),
-    subcomando('migrate', 'Revisa los tags de NotSoBot y elimina los rotos. Solo funciona una vez'),
-  ],
+  options: crearOpciones(),
   ejecutar: (i) => acciones[i.options.getSubcommand()](i),
   autocompletar: (i) => {
     const escrito = limpiarNombre(i.options.getFocused());
