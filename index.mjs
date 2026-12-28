@@ -4,6 +4,7 @@ import audio from './audio.mjs';
 import img from './img.mjs';
 import duelo from './duelo.mjs';
 import historial from './historial.mjs';
+import tag, { guardarComoTag } from './tags.mjs';
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -127,6 +128,17 @@ const comandos = [
             ].join('\n'),
           },
           {
+            name: '🏷️ Tags (`/tag` y `/t` hacen lo mismo)',
+            value: [
+              '`/t usar [NOMBRE]` manda un tag',
+              '`/t list` muestra todos, o solo los de una persona',
+              '`/t add [NOMBRE] [ENLACE]` agrega uno nuevo',
+              '`/t remove [NOMBRE]` elimina uno tuyo',
+              '`/t random` manda uno al azar',
+              'Para guardar un mensaje: clic derecho o mantenlo presionado > Aplicaciones > Guardar como tag',
+            ].join('\n'),
+          },
+          {
             name: 'ℹ️ Sobre las descargas',
             value: 'Se pueden descargar de YouTube, TikTok, Facebook e Instagram.',
           },
@@ -147,12 +159,14 @@ comandos.push(img);
 
 comandos.push(duelo, historial);
 
+comandos.push(tag, { ...tag, name: 't' }, guardarComoTag);
+
 comandos.push({ ...audio, name: 'saturar', description: 'Extrae el audio y lo satura' });
 
 client.once(Events.ClientReady, async (c) => {
   const guild = await c.guilds.fetch(process.env.GUILD_ID);
   await guild.commands.set(
-    comandos.map(({ responder, ejecutar, ...datos }) => datos)
+    comandos.map(({ responder, ejecutar, autocompletar, ...datos }) => datos)
   );
   console.log(`Conectado como ${c.user.tag}`);
 });
@@ -169,10 +183,17 @@ async function avisarError(interaction) {
 }
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand()) return;
-
   const comando = comandos.find((c) => c.name === interaction.commandName);
   if (!comando) return;
+
+  if (interaction.isAutocomplete()) {
+    try {
+      await comando.autocompletar(interaction);
+    } catch (error) {
+      console.error(`Error en las sugerencias de /${interaction.commandName}:`, error);
+    }
+    return;
+  }
 
   // Un error sin capturar aquí cerraría el bot
   try {
