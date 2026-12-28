@@ -2,6 +2,8 @@ import { Client, Events, GatewayIntentBits, ApplicationCommandOptionType, Messag
 import descargar from './descargar.mjs';
 import audio from './audio.mjs';
 import img from './img.mjs';
+import duelo from './duelo.mjs';
+import historial from './historial.mjs';
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
@@ -116,6 +118,8 @@ const comandos = [
             name: '🎉 Diversión',
             value: [
               '`/img [TEXTO]` busca imágenes en Google',
+              '`/duelo [USUARIO]` reta a alguien a un duelo',
+              '`/historial` muestra las victorias en duelos',
               '`/neko` manda una neko al azar',
               '`/proyectarse` te proyectas con un GIF',
               '`/decir [TEXTO]` el bot repite lo que escribas',
@@ -140,6 +144,8 @@ for (const name of ['descargar', 'download', 'dl']) {
 comandos.push(audio);
 
 comandos.push(img);
+
+comandos.push(duelo, historial);
 
 comandos.push({ ...audio, name: 'saturar', description: 'Extrae el audio y lo satura' });
 
