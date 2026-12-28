@@ -89,6 +89,7 @@ const comandos = [
         description: 'Lo que quieres que diga',
         type: ApplicationCommandOptionType.String,
         required: true,
+        maxLength: 2000, // lo máximo que admite un mensaje de Discord
       },
     ],
     responder: (i) => i.options.getString('texto'),
@@ -146,18 +147,37 @@ client.once(Events.ClientReady, async (c) => {
   console.log(`Conectado como ${c.user.tag}`);
 });
 
+async function avisarError(interaction) {
+  if (interaction.replied) return; // ya recibió su respuesta
+  const content = 'Algo salió mal, intenta de nuevo.';
+  try {
+    if (interaction.deferred) await interaction.editReply(content);
+    else await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+  } catch (error) {
+    console.error('No pude avisar del error:', error);
+  }
+}
+
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
   const comando = comandos.find((c) => c.name === interaction.commandName);
   if (!comando) return;
 
-  if (comando.ejecutar) return comando.ejecutar(interaction);
-
-  await interaction.reply({
-    content: comando.responder(interaction),
-    allowedMentions: { parse: ['users'] }, // evita que /decir haga @everyone
-  });
+  // Un error sin capturar aquí cerraría el bot
+  try {
+    if (comando.ejecutar) {
+      await comando.ejecutar(interaction);
+    } else {
+      await interaction.reply({
+        content: comando.responder(interaction),
+        allowedMentions: { parse: ['users'] }, // evita que /decir haga @everyone
+      });
+    }
+  } catch (error) {
+    console.error(`Error en /${interaction.commandName}:`, error);
+    await avisarError(interaction);
+  }
 });
 
 client.login(process.env.DISCORD_TOKEN);
