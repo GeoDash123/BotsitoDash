@@ -8,6 +8,8 @@ const ERRORES = [
     'El sitio está bloqueando al bot por ahora. Intenta más tarde.'],
   [/restricted video|age.?restricted|confirm your age|age.?(?:verification|check)|inappropriate|comfortable for some audiences/i,
     'El video es +18 o tiene restricción de edad, y el sitio solo lo muestra con una cuenta.'],
+  [/certain audiences|available to everyone/i,
+    'Instagram solo muestra ese video a ciertas personas, casi siempre porque es +18. Hace falta una cuenta y el bot no tiene.'],
   [/\bprivate\b|follow this account|do not have permission/i,
     'El video es privado.'],
   // El sitio contesta sin video y sin decir la causa
