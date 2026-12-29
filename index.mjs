@@ -4,6 +4,7 @@ import audio from './audio.mjs';
 import img from './img.mjs';
 import duelo from './duelo.mjs';
 import historial from './historial.mjs';
+import editar, { resumen as resumenDeEditar } from './editar.mjs';
 import tag, { guardarComoTag } from './tags.mjs';
 import { PREFIJO, leerComando, puedeLeerMensajes, usarComando } from './prefijo.mjs';
 
@@ -134,6 +135,7 @@ const comandos = [
               '`/theweeknd` no me acuerdo',
             ].join('\n'),
           },
+          { name: '🖼️ Editar imágenes', value: resumenDeEditar },
           {
             name: '🏷️ Tags (`t` y `tag` hacen lo mismo)',
             value: [
@@ -169,12 +171,14 @@ comandos.push(duelo, historial);
 
 comandos.push(tag, { ...tag, name: 't' }, guardarComoTag);
 
+comandos.push(...editar);
+
 comandos.push({ ...audio, name: 'saturar', description: 'Extrae el audio y lo satura' });
 
 client.once(Events.ClientReady, async (c) => {
   const guild = await c.guilds.fetch(process.env.GUILD_ID);
   await guild.commands.set(
-    comandos.map(({ responder, ejecutar, ejecutarConPrefijo, autocompletar, ...datos }) => datos)
+    comandos.filter((c) => !c.soloPrefijo).map(({ responder, ejecutar, ejecutarConPrefijo, autocompletar, ...datos }) => datos)
   );
   console.log(`Conectado como ${c.user.tag}`);
 });
