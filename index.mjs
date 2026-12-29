@@ -1,12 +1,21 @@
-import { Client, Events, GatewayIntentBits, ApplicationCommandOptionType, MessageFlags } from 'discord.js';
+import { Client, Events, GatewayIntentBits, ApplicationCommandOptionType, MessageFlags, REST } from 'discord.js';
 import descargar from './descargar.mjs';
 import audio from './audio.mjs';
 import img from './img.mjs';
+import youtube from './youtube.mjs';
 import duelo from './duelo.mjs';
 import historial from './historial.mjs';
+import editar, { resumen as resumenDeEditar } from './editar.mjs';
 import tag, { guardarComoTag } from './tags.mjs';
+import { PREFIJO, leerComando, puedeLeerMensajes, usarComando } from './prefijo.mjs';
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const intents = [GatewayIntentBits.Guilds];
+if (await puedeLeerMensajes(new REST().setToken(process.env.DISCORD_TOKEN))) {
+  intents.push(GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent);
+} else {
+  console.warn(`Los comandos con "${PREFIJO}" están apagados. Activa "Message Content Intent" en el portal de Discord y reinicia el bot.`);
+}
+const client = new Client({ intents });
 
 const comandos = [
   {
@@ -104,7 +113,7 @@ const comandos = [
     ejecutar: (i) => i.reply({
       embeds: [{
         title: '📖 Cómo usar el bot',
-        description: 'Escribe `/` y elige un comando de la lista.',
+        description: `Escribe \`/\` y elige un comando de la lista. Todos funcionan también con \`${PREFIJO}\`, por ejemplo \`${PREFIJO}neko\`.`,
         color: 0x5865f2,
         fields: [
           {
@@ -119,6 +128,7 @@ const comandos = [
             name: '🎉 Diversión',
             value: [
               '`/img [TEXTO]` busca imágenes en Google',
+              '`/yt [TEXTO]` busca videos en YouTube',
               '`/duelo [USUARIO]` reta a alguien a un duelo',
               '`/historial` muestra las victorias en duelos',
               '`/neko` manda una neko al azar',
@@ -127,15 +137,17 @@ const comandos = [
               '`/theweeknd` no me acuerdo',
             ].join('\n'),
           },
+          { name: '🖼️ Editar imágenes', value: resumenDeEditar },
           {
-            name: '🏷️ Tags (`/tag` y `/t` hacen lo mismo)',
+            name: '🏷️ Tags (`t` y `tag` hacen lo mismo)',
             value: [
-              '`/t usar [NOMBRE]` manda un tag',
-              '`/t list` muestra todos, o solo los de una persona',
-              '`/t add [NOMBRE] [ENLACE]` agrega uno nuevo',
-              '`/t remove [NOMBRE]` elimina uno tuyo',
-              '`/t random` manda uno al azar',
-              'Para guardar un mensaje: clic derecho o mantenlo presionado > Aplicaciones > Guardar como tag',
+              `\`${PREFIJO}t [NOMBRE]\` manda un tag (con slash es \`/t usar\`)`,
+              `\`${PREFIJO}t list\` muestra todos, o solo los de quien menciones`,
+              `\`${PREFIJO}t add [NOMBRE] [ENLACE]\` agrega uno nuevo`,
+              `\`${PREFIJO}t add [NOMBRE]\` respondiendo a un mensaje, guarda lo que tenga`,
+              `\`${PREFIJO}t remove [NOMBRE]\` elimina uno tuyo`,
+              `\`${PREFIJO}t random\` manda uno al azar`,
+              'También puedes mantener presionado un mensaje > Aplicaciones > Guardar como tag',
             ].join('\n'),
           },
           {
@@ -157,16 +169,20 @@ comandos.push(audio);
 
 comandos.push(img);
 
+comandos.push(youtube, { ...youtube, name: 'youtube', soloPrefijo: true });
+
 comandos.push(duelo, historial);
 
 comandos.push(tag, { ...tag, name: 't' }, guardarComoTag);
+
+comandos.push(...editar);
 
 comandos.push({ ...audio, name: 'saturar', description: 'Extrae el audio y lo satura' });
 
 client.once(Events.ClientReady, async (c) => {
   const guild = await c.guilds.fetch(process.env.GUILD_ID);
   await guild.commands.set(
-    comandos.map(({ responder, ejecutar, autocompletar, ...datos }) => datos)
+    comandos.filter((c) => !c.soloPrefijo).map(({ responder, ejecutar, ejecutarConPrefijo, autocompletar, ...datos }) => datos)
   );
   console.log(`Conectado como ${c.user.tag}`);
 });
@@ -181,6 +197,22 @@ async function avisarError(interaction) {
     console.error('No pude avisar del error:', error);
   }
 }
+
+async function ejecutar(comando, interaction) {
+  if (comando.ejecutar) {
+    await comando.ejecutar(interaction);
+  } else {
+    await interaction.reply({
+      content: comando.responder(interaction),
+      allowedMentions: { parse: ['users'] }, // evita que /decir haga @everyone
+    });
+  }
+}
+
+client.on(Events.MessageCreate, async (mensaje) => {
+  const usado = leerComando(comandos, mensaje);
+  if (usado) await usarComando(ejecutar, usado, mensaje, avisarError);
+});
 
 client.on(Events.InteractionCreate, async (interaction) => {
   const comando = comandos.find((c) => c.name === interaction.commandName);
@@ -197,14 +229,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
   // Un error sin capturar aquí cerraría el bot
   try {
-    if (comando.ejecutar) {
-      await comando.ejecutar(interaction);
-    } else {
-      await interaction.reply({
-        content: comando.responder(interaction),
-        allowedMentions: { parse: ['users'] }, // evita que /decir haga @everyone
-      });
-    }
+    await ejecutar(comando, interaction);
   } catch (error) {
     console.error(`Error en /${interaction.commandName}:`, error);
     await avisarError(interaction);
