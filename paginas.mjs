@@ -3,7 +3,7 @@ import { ButtonStyle, ComponentType, MessageFlags, TextInputStyle } from 'discor
 const INACTIVIDAD = 2 * 60_000; // los botones se quitan tras 2 minutos sin uso
 const DURACION_MAXIMA = 14 * 60_000; // Discord deja editar la respuesta durante 15 minutos
 
-function crearBotones(total) {
+function crearBotones(total, extra) {
   const boton = (customId, label, style = ButtonStyle.Secondary) => ({ type: ComponentType.Button, style, customId, label });
   const cambiarPagina = [
     boton('pagina_anterior', '◀'),
@@ -11,10 +11,9 @@ function crearBotones(total) {
     boton('pagina_azar', '🎲'),
     boton('pagina_numero', '#'),
   ];
-  return [{
-    type: ComponentType.ActionRow,
-    components: [...(total > 1 ? cambiarPagina : []), boton('pagina_borrar', '🗑️', ButtonStyle.Danger)],
-  }];
+  const filas = [[...(total > 1 ? cambiarPagina : []), boton('pagina_borrar', '🗑️', ButtonStyle.Danger)]];
+  if (extra) filas.push([boton('pagina_extra', extra.texto, ButtonStyle.Success)]); // en una fila solo caben 5
+  return filas.map((components) => ({ type: ComponentType.ActionRow, components }));
 }
 
 // Abre una ventana para escribir un número; devuelve null si la cierran sin enviarla
@@ -39,10 +38,11 @@ async function pedirNumero(boton, total, nombre, titulo) {
 }
 
 // Muestra resultados de uno en uno, con botones para pasar entre ellos.
-// "crearEmbed" recibe el número de página, desde 0. "nombre" y "titulo" son textos de la ventana del botón #
-export async function mostrarPaginas(i, { total, crearEmbed, nombre, titulo }) {
+// "crearEmbed" recibe el número de página, desde 0. "nombre" y "titulo" son textos de la ventana del botón #.
+// "extra" es opcional: agrega un botón { texto, alPulsar }, y alPulsar recibe el botón y la página actual
+export async function mostrarPaginas(i, { total, crearEmbed, nombre, titulo, extra }) {
   let pagina = 0;
-  const mensaje = await i.editReply({ embeds: [await crearEmbed(pagina)], components: crearBotones(total) });
+  const mensaje = await i.editReply({ embeds: [await crearEmbed(pagina)], components: crearBotones(total, extra) });
 
   const limite = Date.now() + DURACION_MAXIMA;
   const colector = mensaje.createMessageComponentCollector({
@@ -78,6 +78,7 @@ export async function mostrarPaginas(i, { total, crearEmbed, nombre, titulo }) {
       if (numero < 1 || numero > total) return avisar(ventana, `Escribe un número del 1 al ${total}.`);
       await irA(numero - 1, ventana);
     },
+    pagina_extra: (boton) => extra.alPulsar(boton, pagina),
     pagina_borrar: async (boton) => {
       await boton.deferUpdate();
       await i.deleteReply();

@@ -3,6 +3,8 @@ import descargar from './descargar.mjs';
 import audio from './audio.mjs';
 import img from './img.mjs';
 import youtube from './youtube.mjs';
+import emoji from './emoji.mjs';
+import avatar from './avatar.mjs';
 import duelo from './duelo.mjs';
 import historial from './historial.mjs';
 import editar, { resumen as resumenDeEditar } from './editar.mjs';
@@ -120,6 +122,7 @@ const comandos = [
             name: '📥 Descargas',
             value: [
               '`/descargar [URL]` descarga un video (también `/download` y `/dl`)',
+              `\`${PREFIJO}dl\` respondiendo a un mensaje, descarga el video de su enlace`,
               '`/audio [URL]` extrae el audio en MP3',
               '`/saturar [URL]` extrae el audio y lo satura',
             ].join('\n'),
@@ -129,6 +132,8 @@ const comandos = [
             value: [
               '`/img [TEXTO]` busca imágenes en Google',
               '`/yt [TEXTO]` busca videos en YouTube',
+              `\`${PREFIJO}e [EMOJI]\` manda un emoji en grande (también \`/emoji\`)`,
+              '`/avatar [USUARIO]` muestra el avatar de alguien',
               '`/duelo [USUARIO]` reta a alguien a un duelo',
               '`/historial` muestra las victorias en duelos',
               '`/neko` manda una neko al azar',
@@ -170,6 +175,10 @@ comandos.push(audio);
 comandos.push(img);
 
 comandos.push(youtube, { ...youtube, name: 'youtube', soloPrefijo: true });
+
+comandos.push(emoji, { ...emoji, name: 'e', soloPrefijo: true });
+
+comandos.push(avatar);
 
 comandos.push(duelo, historial);
 
