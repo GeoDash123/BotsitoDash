@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, readdir, stat, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { ApplicationCommandOptionType } from 'discord.js';
 import { PREFIJO } from './prefijo.mjs';
+import { MAX_MINUTOS, explicarError, explicarRechazo } from './motivos.mjs';
 
 const run = promisify(execFile);
 const LIMITE = 19 * 1024 * 1024;
@@ -28,30 +29,47 @@ async function descargar(i) {
   await i.deferReply(); // descargar tarda más de 3 segundos
   const carpeta = await mkdtemp(path.join(tmpdir(), 'video-'));
   try {
-    await run('yt-dlp', [
+    const { ruta, motivo } = await bajar(url, carpeta);
+    if (motivo) return await i.editReply(motivo);
+    try {
+      await i.editReply({ files: [ruta] });
+    } catch (error) {
+      console.error('No pude subir el video:', error);
+      await i.editReply('Descargué el video, pero Discord no me dejó subirlo.');
+    }
+  } finally {
+    await rm(carpeta, { recursive: true, force: true });
+  }
+}
+
+// Devuelve { ruta } con el video, o { motivo } si no se pudo
+async function bajar(url, carpeta) {
+  const datos = path.join(carpeta, 'datos.json');
+  let salida;
+  try {
+    salida = await run('yt-dlp', [
       '--no-playlist',
-      '--match-filters', 'age_limit<?18 & duration<?600 & !is_live',
+      // Se guarda antes del filtro, para saber por cuál condición no pasó
+      '--print-to-file', 'pre_process:%(.{age_limit,duration,is_live,live_status})j', datos,
+      '--match-filters', `age_limit<?18 & duration<?${MAX_MINUTOS * 60} & !is_live`,
       '--max-filesize', '19M',
       '-S', 'res:480,vcodec:h264,acodec:aac',
       '--merge-output-format', 'mp4',
       '-o', path.join(carpeta, 'video.%(ext)s'),
       '--', url,
     ], { timeout: 120_000 });
-
-    // Si el video o el audio pasa del límite, yt-dlp deja el otro suelto como
-    // "video.f140.m4a"; el archivo completo siempre queda como "video.ext"
-    const archivo = (await readdir(carpeta)).find((f) => /^video\.[^.]+$/.test(f));
-    const ruta = archivo && path.join(carpeta, archivo);
-    if (!ruta || (await stat(ruta)).size > LIMITE) {
-      return await i.editReply('No se puede: es muy pesado, muy largo, en vivo o +18.');
-    }
-    await i.editReply({ files: [ruta] });
   } catch (error) {
     console.error(error);
-    await i.editReply('No pude descargar ese video.');
-  } finally {
-    await rm(carpeta, { recursive: true, force: true });
+    return { motivo: explicarError(error) };
   }
+
+  // Si el video o el audio pasa del límite, yt-dlp deja el otro suelto como
+  // "video.f140.m4a"; el archivo completo siempre queda como "video.ext"
+  const archivo = (await readdir(carpeta)).find((f) => /^video\.[^.]+$/.test(f));
+  const ruta = archivo && path.join(carpeta, archivo);
+  const pesado = ruta ? (await stat(ruta)).size > LIMITE : salida.stdout.includes('larger than max-filesize');
+  if (ruta && !pesado) return { ruta };
+  return { motivo: explicarRechazo(await readFile(datos, 'utf8').catch(() => ''), pesado) };
 }
 
 // Busca en el texto, en los cuadros (como los de .yt) y en los mensajes reenviados
