@@ -39,10 +39,10 @@ async function pedirNumero(boton, total, nombre, titulo) {
 }
 
 // Muestra resultados de uno en uno, con botones para pasar entre ellos.
-// "crearEmbed" recibe el número de página, desde 0. "nombre" y "titulo" son textos de la ventana del botón #
-export async function mostrarPaginas(i, { total, crearEmbed, nombre, titulo }) {
+// "crearPagina" recibe el número de página, desde 0, y devuelve el mensaje. "nombre" y "titulo" son textos de la ventana del botón #
+export async function mostrarPaginas(i, { total, crearPagina, nombre, titulo }) {
   let pagina = 0;
-  const mensaje = await i.editReply({ embeds: [await crearEmbed(pagina)], components: crearBotones(total) });
+  const mensaje = await i.editReply({ ...await crearPagina(pagina), components: crearBotones(total) });
 
   const limite = Date.now() + DURACION_MAXIMA;
   const colector = mensaje.createMessageComponentCollector({
@@ -55,9 +55,9 @@ export async function mostrarPaginas(i, { total, crearEmbed, nombre, titulo }) {
   const irA = async (nueva, pulsado) => {
     pagina = nueva;
     await pulsado.deferUpdate();
-    const embed = await crearEmbed(nueva);
+    const contenido = await crearPagina(nueva);
     // Si mientras tanto cambiaron de página o borraron el mensaje, esta ya no se muestra
-    if (nueva === pagina && !colector.ended) await i.editReply({ embeds: [embed] });
+    if (nueva === pagina && !colector.ended) await i.editReply(contenido);
   };
 
   const avisar = (pulsado, content) => pulsado.reply({ content, flags: MessageFlags.Ephemeral });

@@ -27,10 +27,10 @@ function leerDuracion(segundos) {
   return horas ? `${horas}:${dos(minutos)}:${dos(total % 60)}` : `${minutos}:${dos(total % 60)}`;
 }
 
-function crearDescripcion(v) {
-  const canal = v.channel && escapeMarkdown(v.channel).replace(/[[\]]/g, '\\$&');
+function crearDatos(v) {
   const enVivo = v.live_status === 'is_live';
-  const datos = [
+  return [
+    v.channel && `**${escapeMarkdown(v.channel)}**`,
     enVivo && '🔴 En vivo',
     v.duration && `⏱️ ${leerDuracion(v.duration)}`,
     v.view_count != null && `👁️ ${conComas(v.view_count)} vistas`,
@@ -38,13 +38,7 @@ function crearDescripcion(v) {
     // Discord convierte esto en "hace 2 años". YouTube no da la fecha exacta en las búsquedas
     v.live_status === 'is_upcoming' && v.release_timestamp ? `📅 Empieza <t:${v.release_timestamp}:R>`
       : v.timestamp && `📅 <t:${Math.floor(v.timestamp)}:R>`,
-  ].filter(Boolean);
-
-  return [
-    canal && `Subido por ${v.channel_url ? `[${canal}](${v.channel_url})` : canal}`,
-    datos.join(' · '),
-    v.description && `> ${escapeMarkdown(v.description.slice(0, 500)).replace(/\s*\n\s*/g, '\n> ')}`,
-  ].filter(Boolean).join('\n');
+  ].filter(Boolean).join(' · ');
 }
 
 export default {
@@ -70,20 +64,16 @@ export default {
     }
     if (!videos.length) return i.editReply('No encontré videos de eso.');
 
-    const crearEmbed = (pagina) => {
+    // Un embed hecho por un bot no puede llevar video. Con el enlace como texto,
+    // Discord pone su propio reproductor
+    const crearPagina = (pagina) => {
       const v = videos[pagina];
-      const miniatura = v.thumbnails?.at(-1)?.url ?? `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
       return {
-        author: { name: `🔎 ${texto}` },
-        title: v.title?.slice(0, 256) || 'Sin título',
-        url: v.url,
-        color: 0xff0000,
-        description: crearDescripcion(v),
-        image: { url: miniatura },
-        footer: { text: `${pagina + 1} de ${videos.length} · YouTube` },
+        content: `${crearDatos(v)}\n-# ${pagina + 1} de ${videos.length}\n${v.url}`,
+        allowedMentions: { parse: [] }, // el nombre de un canal puede traer @everyone
       };
     };
 
-    await mostrarPaginas(i, { total: videos.length, crearEmbed, nombre: 'video', titulo: 'Ir a un video' });
+    await mostrarPaginas(i, { total: videos.length, crearPagina, nombre: 'video', titulo: 'Ir a un video' });
   },
 };

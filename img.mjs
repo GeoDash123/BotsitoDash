@@ -97,6 +97,7 @@ export default {
       };
     };
 
-    await mostrarPaginas(i, { total: resultados.length, crearEmbed, nombre: 'imagen', titulo: 'Ir a una imagen' });
+    const crearPagina = async (pagina) => ({ embeds: [await crearEmbed(pagina)] });
+    await mostrarPaginas(i, { total: resultados.length, crearPagina, nombre: 'imagen', titulo: 'Ir a una imagen' });
   },
 };
