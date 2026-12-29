@@ -84,6 +84,10 @@ export default {
       };
     };
 
-    await mostrarPaginas(i, { total: videos.length, crearEmbed, nombre: 'video', titulo: 'Ir a un video' });
+    // Un embed hecho por un bot no puede llevar video. Con el enlace como texto,
+    // Discord pone su propio reproductor
+    const play = { texto: '▶️ Play', alPulsar: (boton, pagina) => boton.reply(videos[pagina].url) };
+
+    await mostrarPaginas(i, { total: videos.length, crearEmbed, nombre: 'video', titulo: 'Ir a un video', extra: play });
   },
 };

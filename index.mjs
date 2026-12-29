@@ -120,6 +120,7 @@ const comandos = [
             name: '📥 Descargas',
             value: [
               '`/descargar [URL]` descarga un video (también `/download` y `/dl`)',
+              `\`${PREFIJO}dl\` respondiendo a un mensaje, descarga el video de su enlace`,
               '`/audio [URL]` extrae el audio en MP3',
               '`/saturar [URL]` extrae el audio y lo satura',
             ].join('\n'),
