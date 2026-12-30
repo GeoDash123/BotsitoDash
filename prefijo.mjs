@@ -5,6 +5,7 @@ export const PREFIJO = process.env.PREFIJO || '.';
 
 const ESCRIBIENDO = 9_000; // el aviso de "escribiendo..." dura 10 segundos
 const MAX_ESCRIBIENDO = 5 * 60_000;
+export const MENSAJES_ATRAS = 50; // cuántos se revisan para usar lo último que mandaron
 
 // "Message Content Intent" se activa en el portal de Discord. Pedirlo sin activarlo no deja encender el bot
 const PERMISOS_DE_LEER = (1 << 18) | (1 << 19);
@@ -80,6 +81,21 @@ export async function buscarUsuario(mensaje, texto) {
   const id = texto.match(/^(?:<@!?(\d+)>|(\d{17,20}))$/)?.slice(1).find(Boolean);
   const user = id && await mensaje.client.users.fetch(id).catch(() => null);
   return user ? { user, member: await mensaje.guild.members.fetch(id).catch(() => null) } : null;
+}
+
+// Revisa los últimos mensajes del canal, del más nuevo al más viejo, y devuelve lo primero que encuentre "buscar".
+// "antesDe" es el mensaje del comando, para no contarlo
+export async function buscarEnChat(canal, buscar, antesDe) {
+  try {
+    const mensajes = await canal.messages.fetch({ limit: MENSAJES_ATRAS, before: antesDe });
+    for (const mensaje of mensajes.values()) {
+      const encontrado = buscar(mensaje);
+      if (encontrado) return encontrado;
+    }
+  } catch (error) {
+    console.error('No pude leer los mensajes del canal:', error); // puede faltar el permiso "Leer el historial de mensajes"
+  }
+  return null;
 }
 
 // Pone lo escrito en la opción del comando. Si algo está mal, devuelve el aviso
