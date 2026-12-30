@@ -360,10 +360,25 @@ function quitar(i, nombre) {
   return i.reply(`Tag \`${tag.nombre}\` eliminado.`);
 }
 
+const yaSalieron = new Set(); // nombres que ya mandó random, el último al final
+
+// No repite ninguno hasta que salgan todos, y al empezar otra vuelta tampoco repite el último
+function elegirAlAzar(tags) {
+  let opciones = tags.filter((t) => !yaSalieron.has(t.nombre));
+  if (!opciones.length) {
+    const ultimo = [...yaSalieron].at(-1);
+    yaSalieron.clear();
+    opciones = tags.length > 1 ? tags.filter((t) => t.nombre !== ultimo) : tags;
+  }
+  const tag = opciones[Math.floor(Math.random() * opciones.length)];
+  yaSalieron.add(tag.nombre);
+  return tag;
+}
+
 function mandarAlAzar(i) {
   const { tags } = cargar();
   if (!tags.length) return i.reply({ content: 'Todavía no hay tags.', flags: MessageFlags.Ephemeral });
-  const tag = tags[Math.floor(Math.random() * tags.length)];
+  const tag = elegirAlAzar(tags);
   return mandarTag(i, tag, `🎲 \`${tag.nombre}\``);
 }
 
