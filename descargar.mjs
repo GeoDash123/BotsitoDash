@@ -3,8 +3,8 @@ import { promisify } from 'node:util';
 import { mkdtemp, readdir, readFile, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { ApplicationCommandOptionType } from 'discord.js';
-import { PREFIJO } from './prefijo.mjs';
+import { ApplicationCommandOptionType, MessageFlags } from 'discord.js';
+import { MENSAJES_ATRAS, PREFIJO, buscarEnChat } from './prefijo.mjs';
 import { MAX_MINUTOS, explicarError, explicarRechazo } from './motivos.mjs';
 
 const run = promisify(execFile);
@@ -22,8 +22,7 @@ export function permitido(texto) {
 }
 
 
-async function descargar(i) {
-  const url = i.options.getString('url');
+async function descargar(i, url) {
   if (!permitido(url)) return i.reply('Solo acepto YouTube, TikTok, Facebook e Instagram.');
 
   await i.deferReply(); // descargar tarda más de 3 segundos
@@ -74,35 +73,55 @@ async function bajar(url, carpeta) {
 
 // Busca en el texto, en los cuadros (como los de .yt) y en los mensajes reenviados
 function buscarEnlace(mensaje) {
-  const enlaces = [mensaje, ...(mensaje.messageSnapshots?.values() ?? [])].flatMap((m) => [
+  const enlaces = sacarEnlaces(mensaje);
+  return enlaces.find(permitido) ?? enlaces[0]; // si ninguno sirve, el comando avisa qué sitios acepta
+}
+
+function sacarEnlaces(mensaje) {
+  return [mensaje, ...(mensaje.messageSnapshots?.values() ?? [])].flatMap((m) => [
     ...(m.content?.match(/https?:\/\/[^\s<>()|]+/gi) ?? []),
     ...(m.embeds ?? []).map((e) => e.url).filter(Boolean),
   ]);
-  return enlaces.find(permitido) ?? enlaces[0]; // si ninguno sirve, descargar() avisa qué sitios acepta
 }
 
-// .dl enlace, o .dl respondiendo a un mensaje que tenga el enlace
-async function descargarConPrefijo(i, texto, mensaje) {
-  let url = texto.replace(/^<(https?:\/\/\S+)>$/, '$1'); // <enlace> evita la vista previa en Discord
-  if (!url && mensaje.reference) {
-    const respondido = await mensaje.fetchReference().catch(() => null); // pudo haberse borrado
-    url = respondido && buscarEnlace(respondido);
-    if (!url) return i.reply('No encontré ningún enlace en ese mensaje.');
-  }
-  if (!url) return i.reply(`Falta el enlace. Usa \`${PREFIJO}${i.commandName} [url]\`, o responde con \`${PREFIJO}${i.commandName}\` a un mensaje que lo tenga.`);
-  i.valores.url = url;
-  return descargar(i);
+// Crea las dos formas de usar un comando que recibe un enlace. Sin enlace usa el del mensaje al que
+// respondes y, si no respondes a nada, el último del canal que se pueda descargar
+export function conEnlace(accion) {
+  const usarElUltimo = async (i, antesDe) => {
+    const url = await buscarEnChat(i.channel, (m) => sacarEnlaces(m).find(permitido), antesDe);
+    if (url) return accion(i, url);
+    return i.reply({
+      content: `No encontré ningún enlace en los últimos ${MENSAJES_ATRAS} mensajes. Usa \`${PREFIJO}${i.commandName} [url]\`, o responde con \`${PREFIJO}${i.commandName}\` a un mensaje que lo tenga.`,
+      flags: MessageFlags.Ephemeral,
+    });
+  };
+
+  return {
+    ejecutar: (i) => {
+      const url = i.options.getString('url');
+      return url ? accion(i, url) : usarElUltimo(i);
+    },
+    ejecutarConPrefijo: async (i, texto, mensaje) => {
+      const escrito = texto.replace(/^<(https?:\/\/\S+)>$/, '$1'); // <enlace> evita la vista previa en Discord
+      if (escrito) return accion(i, escrito);
+      if (!mensaje.reference) return usarElUltimo(i, mensaje.id);
+
+      const respondido = await mensaje.fetchReference().catch(() => null); // pudo haberse borrado
+      const url = respondido && buscarEnlace(respondido);
+      return url ? accion(i, url) : i.reply('No encontré ningún enlace en ese mensaje.');
+    },
+  };
 }
+
+export const opcionEnlace = {
+  name: 'url',
+  description: 'Enlace del video. Vacío usa el último del chat',
+  type: ApplicationCommandOptionType.String,
+};
 
 export default {
   name: 'descargar',
   description: 'Descarga un video corto',
-  options: [{
-    name: 'url',
-    description: 'Enlace del video',
-    type: ApplicationCommandOptionType.String,
-    required: true,
-  }],
-  ejecutar: descargar,
-  ejecutarConPrefijo: descargarConPrefijo,
+  options: [opcionEnlace],
+  ...conEnlace(descargar),
 };
