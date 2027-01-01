@@ -24,7 +24,7 @@ const APIS = [
   { variable: 'SERPER_KEY', pedir: pedirSerper },
 ];
 
-const apisConClave = () => APIS.filter((api) => process.env[api.variable]);
+export const apisConClave = () => APIS.filter((api) => process.env[api.variable]);
 
 // Deja los resultados de las dos APIs con los mismos nombres
 function leerResultados(data) {
@@ -34,22 +34,23 @@ function leerResultados(data) {
   return lista.filter((r) => esEnlace(r.original) || esEnlace(r.thumbnail));
 }
 
-async function buscar(texto) {
+// Devuelve los resultados, o null si no se pudo buscar
+export async function buscar(texto) {
   for (const { variable, pedir } of apisConClave()) {
     try {
       const res = await pedir(texto, process.env[variable], AbortSignal.timeout(20_000));
       const data = await res.json().catch(() => ({}));
       if (res.ok) return leerResultados(data);
-      console.error(`/img: ${variable} respondió ${res.status}: ${data.error ?? data.message}`);
+      console.error(`Google: ${variable} respondió ${res.status}: ${data.error ?? data.message}`);
     } catch (error) {
-      console.error(`/img: ${variable} falló: ${error.message}`);
+      console.error(`Google: ${variable} falló: ${error.message}`);
     }
   }
   return null; // ninguna funcionó
 }
 
 // Algunos sitios no dejan mostrar su imagen fuera de su página; en ese caso se usa la miniatura
-async function elegirImagen({ original, thumbnail }) {
+export async function elegirImagen({ original, thumbnail }) {
   if (!esEnlace(thumbnail)) return original;
   if (!esEnlace(original)) return thumbnail;
   try {
