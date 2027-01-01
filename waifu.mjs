@@ -1,29 +1,26 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { ButtonStyle, ComponentType } from 'discord.js';
+import { buscarFoto } from './fotos.mjs';
 
-const ESPERA = 10_000;
-const INTENTOS = 5; // un canal puede cerrar o cambiar de nombre
+const INTENTOS = 3; // de algunas streamers no hay una foto confirmada
 const SIN_REPETIR = 50; // cuántas de las últimas no vuelven a salir
 const ENTRE_CAMBIOS = 1_000; // entre cada actualización del contador
 
-// Twitch no dice si un canal es de hombre o mujer, así que las dos listas se armaron aparte y vienen en un archivo.
-// "streamers" son nombres de canales de Twitch, todos de habla hispana. "anime" son las favoritas de AniList.
+// "streamers" son canales de Twitch de habla hispana, con otros nombres que usan. "anime" son las favoritas de AniList.
 // Solo van streamers mayores de edad y personajes que tienen 18 años o más en su ficha
 const { streamers: STREAMERS, anime: PERSONAJES } = JSON.parse(readFileSync(new URL('./recursos/waifus.json', import.meta.url), 'utf8'));
 
 const alAzar = (lista) => lista[Math.floor(Math.random() * lista.length)];
 
-async function buscarStreamer(canal) {
-  const res = await fetch(`https://api.ivr.fi/v2/twitch/user?login=${canal}`, { signal: AbortSignal.timeout(ESPERA) });
-  if (!res.ok) throw new Error(`La API de Twitch respondió ${res.status}`);
-  const [datos] = await res.json();
-  if (!datos?.logo || datos.banned) return null;
-  return {
-    clave: `t-${canal}`,
-    nombre: datos.displayName,
-    enlace: `https://www.twitch.tv/${canal}`,
-    imagen: datos.logo,
+// Devuelve null si no hay una foto suya
+async function crearStreamer(streamer, botId) {
+  const imagen = await buscarFoto(streamer, botId);
+  return imagen && {
+    clave: `t-${streamer.canal}`,
+    nombre: streamer.nombre,
+    enlace: `https://www.twitch.tv/${streamer.canal}`,
+    imagen,
     detalle: 'Streamer de Twitch',
     color: 0x9146ff,
   };
@@ -42,27 +39,27 @@ const crearPersonaje = ({ id, nombre, anime, imagen }) => ({
 
 const recientes = [];
 
-const TIPOS = {
-  streamer: () => buscarStreamer(alAzar(STREAMERS.filter((canal) => !recientes.includes(`t-${canal}`)))),
-  anime: () => crearPersonaje(alAzar(PERSONAJES.filter(({ id }) => !recientes.includes(`a-${id}`)))),
-};
+const elegirLibre = (lista, crearClave) => alAzar(lista.filter((w) => !recientes.includes(crearClave(w))));
 
-async function elegir() {
-  let tipo = alAzar(Object.keys(TIPOS));
+async function elegirStreamer(botId) {
   for (let n = 0; n < INTENTOS; n++) {
     try {
-      const waifu = await TIPOS[tipo]();
-      if (waifu) {
-        recientes.push(waifu.clave);
-        if (recientes.length > SIN_REPETIR) recientes.shift();
-        return waifu;
-      }
+      const streamer = await crearStreamer(elegirLibre(STREAMERS, ({ canal }) => `t-${canal}`), botId);
+      if (streamer) return streamer;
     } catch (error) {
-      console.error('No pude conseguir una streamer:', error);
-      tipo = 'anime'; // las de anime no dependen de ninguna API
+      console.error('No pude buscar la foto de una streamer:', error.message);
+      return null; // las demás fallarían igual
     }
   }
   return null;
+}
+
+async function elegir(botId) {
+  const waifu = (Math.random() < 0.5 && await elegirStreamer(botId))
+    || crearPersonaje(elegirLibre(PERSONAJES, ({ id }) => `a-${id}`)); // si no hay foto de una streamer, sale una de anime
+  recientes.push(waifu.clave);
+  if (recientes.length > SIN_REPETIR) recientes.shift();
+  return waifu;
 }
 
 // ───── Votos ─────
@@ -177,9 +174,7 @@ export default {
   description: 'Manda una streamer o una waifu de anime al azar para votar',
   ejecutar: async (i) => {
     await i.deferReply();
-    const waifu = await elegir();
-    if (!waifu) return i.editReply('No pude conseguir una waifu, intenta de nuevo.');
-
+    const waifu = await elegir(i.client.user.id);
     return i.editReply({
       embeds: [{
         title: waifu.nombre,
