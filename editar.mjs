@@ -6,7 +6,7 @@ import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { ApplicationCommandOptionType, MessageFlags } from 'discord.js';
 import { Aviso, EFECTOS, GRUPOS } from './efectos.mjs';
-import { PREFIJO } from './prefijo.mjs';
+import { MENSAJES_ATRAS, PREFIJO, buscarEnChat } from './prefijo.mjs';
 
 const run = promisify(execFile);
 const LIMITE = 19 * 1024 * 1024;
@@ -54,6 +54,18 @@ function buscarImagen(mensaje) {
     if (imagen) return { url: imagen };
   }
   return null;
+}
+
+// Lo último del canal que se pueda editar. La vista previa de un enlace a una página no cuenta como imagen
+function buscarUltima(canal, antesDe) {
+  return buscarEnChat(canal, (mensaje) => {
+    const { attachments, stickers, embeds } = mensaje.messageSnapshots?.first() ?? mensaje;
+    return buscarImagen({
+      attachments,
+      stickers: stickers?.filter((s) => s.format !== 3), // esos no se pueden editar
+      embeds: embeds?.filter((e) => !['link', 'article', 'video'].includes(e.data?.type)),
+    });
+  }, antesDe);
 }
 
 async function bajar(url) {
@@ -235,7 +247,7 @@ const comoSeUsa = (nombre) => {
 async function responder(i, nombre, imagen, texto) {
   const efecto = EFECTOS[nombre];
   if (!imagen) {
-    return i.reply(`Falta la imagen. Súbela junto con ${comoSeUsa(nombre)}, o responde con eso a un mensaje que tenga una.`);
+    return i.reply({ content: `No encontré ninguna imagen. Súbela junto con ${comoSeUsa(nombre)}, o responde con eso a un mensaje que tenga una.`, flags: MessageFlags.Ephemeral });
   }
   if (efecto.texto === 'obligatorio' && !texto) {
     return i.reply({ content: `Falta el texto. Se usa así: ${comoSeUsa(nombre)}`, flags: MessageFlags.Ephemeral });
@@ -273,6 +285,8 @@ async function usarConPrefijo(i, nombre, texto, mensaje) {
     if (!imagen && mensaje.reference) {
       const respondido = await mensaje.fetchReference().catch(() => null); // pudo haberse borrado
       imagen = respondido && buscarImagen(respondido);
+    } else if (!imagen) {
+      imagen = await buscarUltima(mensaje.channel, mensaje.id);
     }
   } catch (error) {
     if (error instanceof Aviso) return i.reply(error.message);
@@ -290,14 +304,14 @@ const lista = (separador, crear) => Object.entries(GRUPOS).map(([grupo, titulo])
 // Para /ayuda
 export const resumen = [
   lista('\n', (titulo, efectos) => `**${titulo}:** ${efectos.map(([nombre]) => `\`${nombre}\``).join(' ')}`),
-  `Sube una imagen con \`${PREFIJO}magik\`, o responde así a una. \`${PREFIJO}editar\` dice qué hace cada uno`,
+  `Sube una imagen con \`${PREFIJO}magik\`, responde así a una, o escríbelo solo para usar la última del chat. \`${PREFIJO}editar\` dice qué hace cada uno`,
 ].join('\n');
 
 const crearLista = () => ({
   embeds: [{
     title: '🖼️ Editar imágenes',
     description: [
-      `Sube una foto, GIF o video junto con el comando, o responde a uno. Por ejemplo \`${PREFIJO}magik\`.`,
+      `Sube una foto, GIF o video junto con el comando, o responde a uno. Por ejemplo \`${PREFIJO}magik\`. Si no, se usa lo último que haya en los ${MENSAJES_ATRAS} mensajes anteriores.`,
       lista('\n\n', (titulo, efectos) => [`**${titulo}**`, ...efectos.map(([nombre, e]) => `${comoSeUsa(nombre)} ${e.descripcion}`)].join('\n')),
     ].join('\n\n'),
     color: 0x5865f2,
@@ -310,15 +324,15 @@ const editarConSlash = {
   description: 'Edita una foto, un GIF o un video',
   options: [
     { name: 'efecto', description: 'Qué quieres hacerle', type: ApplicationCommandOptionType.String, required: true, autocomplete: true },
-    { name: 'imagen', description: 'La foto, GIF o video', type: ApplicationCommandOptionType.Attachment, required: true },
+    { name: 'imagen', description: 'La foto, GIF o video. Vacío usa lo último del chat', type: ApplicationCommandOptionType.Attachment },
     { name: 'texto', description: 'Solo para caption, meme, demotivate, rotate y resize', type: ApplicationCommandOptionType.String, maxLength: MAX_TEXTO },
   ],
-  ejecutar: (i) => {
+  ejecutar: async (i) => {
     const nombre = i.options.getString('efecto').trim().toLowerCase();
     if (!Object.hasOwn(EFECTOS, nombre)) return i.reply({ ...crearLista(), content: 'Ese efecto no existe.', flags: MessageFlags.Ephemeral });
     const adjunto = i.options.getAttachment('imagen');
-    if (!esMedio(adjunto)) return i.reply({ content: 'Ese archivo no es una foto, GIF ni video.', flags: MessageFlags.Ephemeral });
-    return responder(i, nombre, { url: adjunto.url }, (i.options.getString('texto') ?? '').trim());
+    if (adjunto && !esMedio(adjunto)) return i.reply({ content: 'Ese archivo no es una foto, GIF ni video.', flags: MessageFlags.Ephemeral });
+    return responder(i, nombre, adjunto ? { url: adjunto.url } : await buscarUltima(i.channel), (i.options.getString('texto') ?? '').trim());
   },
   ejecutarConPrefijo: (i, texto, mensaje) => {
     const [, nombre, resto] = texto.match(/^(\S*)\s*([\s\S]*)$/);
