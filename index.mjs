@@ -7,6 +7,7 @@ import emoji from './emoji.mjs';
 import avatar from './avatar.mjs';
 import duelo from './duelo.mjs';
 import historial from './historial.mjs';
+import waifu from './waifu.mjs';
 import editar, { resumen as resumenDeEditar } from './editar.mjs';
 import tag, { guardarComoTag } from './tags.mjs';
 import { PREFIJO, leerComando, puedeLeerMensajes, usarComando } from './prefijo.mjs';
@@ -137,6 +138,7 @@ const comandos = [
               '`/duelo [USUARIO]` reta a alguien a un duelo',
               '`/historial` muestra las victorias en duelos',
               '`/neko` manda una neko al azar',
+              '`/waifu` manda una streamer o waifu de anime para votar 👍 o 👎',
               '`/proyectarse` te proyectas con un GIF',
               '`/decir [TEXTO]` el bot repite lo que escribas',
               '`/theweeknd` no me acuerdo',
@@ -182,6 +184,8 @@ comandos.push(avatar);
 
 comandos.push(duelo, historial);
 
+comandos.push(waifu);
+
 comandos.push(tag, { ...tag, name: 't' }, guardarComoTag);
 
 comandos.push(...editar);
@@ -191,7 +195,7 @@ comandos.push({ ...audio, name: 'saturar', description: 'Extrae el audio y lo sa
 client.once(Events.ClientReady, async (c) => {
   const guild = await c.guilds.fetch(process.env.GUILD_ID);
   await guild.commands.set(
-    comandos.filter((c) => !c.soloPrefijo).map(({ responder, ejecutar, ejecutarConPrefijo, autocompletar, ...datos }) => datos)
+    comandos.filter((c) => !c.soloPrefijo).map(({ responder, ejecutar, ejecutarConPrefijo, autocompletar, alPulsar, ...datos }) => datos)
   );
   console.log(`Conectado como ${c.user.tag}`);
 });
@@ -224,6 +228,16 @@ client.on(Events.MessageCreate, async (mensaje) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
+  if (interaction.isButton() && interaction.customId.startsWith('waifu:')) {
+    try {
+      await waifu.alPulsar(interaction);
+    } catch (error) {
+      console.error('Error en los botones de /waifu:', error);
+      await avisarError(interaction);
+    }
+    return;
+  }
+
   const comando = comandos.find((c) => c.name === interaction.commandName);
   if (!comando) return;
 
