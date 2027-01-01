@@ -3,20 +3,14 @@ import { ButtonStyle, ComponentType } from 'discord.js';
 
 const ESPERA = 10_000;
 const INTENTOS = 5; // un canal puede cerrar o cambiar de nombre
-const SIN_REPETIR = 15; // cuántas de las últimas no vuelven a salir
+const SIN_REPETIR = 50; // cuántas de las últimas no vuelven a salir
+
+// Twitch no dice si un canal es de hombre o mujer, así que las dos listas se armaron aparte y vienen en un archivo.
+// "streamers" son nombres de canales de Twitch, casi todos sacados de Wikidata. "anime" son las favoritas de AniList.
+// Solo van streamers mayores de edad y personajes que tienen 18 años o más en su ficha
+const { streamers: STREAMERS, anime: PERSONAJES } = JSON.parse(readFileSync(new URL('./recursos/waifus.json', import.meta.url), 'utf8'));
 
 const alAzar = (lista) => lista[Math.floor(Math.random() * lista.length)];
-
-// ───── Streamers ─────
-
-// Twitch no dice si un canal es de hombre o mujer, así que la lista se escribe a mano.
-// Son nombres de canales de Twitch. Solo van streamers mayores de edad
-const STREAMERS = [
-  'rivers_gg', 'arigameplays', 'mayichi', 'cristinini', 'paracetamor', 'biyin_', 'lakshartnia', 'gemita',
-  'nissaxter', 'staryuuki', 'missasinfonia', 'aroyitt', 'amablitz', 'pokimane', 'emiru', 'valkyrae',
-  'qtcinderella', 'extraemily', 'cinna', 'jinnytty', 'lilypichu', 'fuslie', 'kyedae', '39daph', 'loeya',
-  'itshafu', 'missmikkaa', 'sweet_anita',
-];
 
 async function buscarStreamer(canal) {
   const res = await fetch(`https://api.ivr.fi/v2/twitch/user?login=${canal}`, { signal: AbortSignal.timeout(ESPERA) });
@@ -33,67 +27,22 @@ async function buscarStreamer(canal) {
   };
 }
 
-// ───── Anime ─────
-
-const PAGINAS = 20; // de 50 personajes cada una, empezando por los favoritos de AniList
-const POR_CONSULTA = 5; // AniList acepta varias páginas en una sola consulta
-const PERSONAJES = `characters(sort: FAVOURITES_DESC) {
-  id name { full } gender age siteUrl image { large }
-  media(perPage: 1, sort: POPULARITY_DESC) { nodes { isAdult title { romaji } } }
-}`;
-
-// La edad es texto, por ejemplo "19-21" o "23 (física), 77 (real)". Todos los números deben ser de adulta.
-// Los de más de 99 suelen ser personajes de cientos de años que parecen niñas, así que tampoco salen
-function esAdulta(edad) {
-  const numeros = edad?.match(/\d+/g) ?? [];
-  return numeros.length > 0 && numeros.every((n) => n >= 18 && n <= 99);
-}
-
-async function pedirPaginas(primera) {
-  const partes = Array.from({ length: POR_CONSULTA }, (_, n) => `p${n}: Page(page: ${primera + n}, perPage: 50) { ${PERSONAJES} }`);
-  const res = await fetch('https://graphql.anilist.co', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query: `{ ${partes.join('\n')} }` }),
-    signal: AbortSignal.timeout(ESPERA),
-  });
-  if (!res.ok) throw new Error(`AniList respondió ${res.status}`);
-  const { data } = await res.json();
-  return Object.values(data).flatMap((pagina) => pagina.characters);
-}
-
-let personajes = null; // se piden una sola vez y se guardan hasta que se apague el bot
-
-async function buscarPersonajes() {
-  if (personajes) return personajes;
-  const primeras = Array.from({ length: PAGINAS / POR_CONSULTA }, (_, n) => 1 + n * POR_CONSULTA);
-  const todos = (await Promise.all(primeras.map(pedirPaginas))).flat();
-  personajes = todos
-    .filter((p) => p.gender === 'Female' && esAdulta(p.age) && p.image?.large && !p.media.nodes[0]?.isAdult)
-    .map((p) => ({
-      clave: `a-${p.id}`,
-      nombre: p.name.full,
-      enlace: p.siteUrl,
-      imagen: p.image.large,
-      detalle: p.media.nodes[0]?.title.romaji ?? 'Anime',
-      color: 0xff7eb6,
-    }));
-  return personajes;
-}
+const crearPersonaje = ({ id, nombre, anime, imagen }) => ({
+  clave: `a-${id}`,
+  nombre,
+  enlace: `https://anilist.co/character/${id}`,
+  imagen,
+  detalle: anime,
+  color: 0xff7eb6,
+});
 
 // ───── Elegir una ─────
 
 const recientes = [];
 
 const TIPOS = {
-  streamer: () => {
-    const libres = STREAMERS.filter((canal) => !recientes.includes(`t-${canal}`));
-    return buscarStreamer(alAzar(libres));
-  },
-  anime: async () => {
-    const libres = (await buscarPersonajes()).filter((p) => !recientes.includes(p.clave));
-    return alAzar(libres);
-  },
+  streamer: () => buscarStreamer(alAzar(STREAMERS.filter((canal) => !recientes.includes(`t-${canal}`)))),
+  anime: () => crearPersonaje(alAzar(PERSONAJES.filter(({ id }) => !recientes.includes(`a-${id}`)))),
 };
 
 async function elegir() {
@@ -107,8 +56,8 @@ async function elegir() {
         return waifu;
       }
     } catch (error) {
-      console.error(`No pude conseguir una waifu (${tipo}):`, error);
-      tipo = tipo === 'anime' ? 'streamer' : 'anime'; // si una API falla, se usa la otra
+      console.error('No pude conseguir una streamer:', error);
+      tipo = 'anime'; // las de anime no dependen de ninguna API
     }
   }
   return null;
@@ -142,12 +91,12 @@ function cargar(botId) {
 }
 
 function contar(botId, clave) {
-  const votos = Object.values(cargar(botId).votos[clave] ?? {});
-  const si = votos.filter((voto) => voto === 'si').length;
-  return { si, no: votos.length - si };
+  const cuenta = { si: 0, no: 0, nose: 0 };
+  for (const voto of Object.values(cargar(botId).votos[clave] ?? {})) cuenta[voto]++;
+  return cuenta;
 }
 
-// Un voto por persona. Pulsar el otro botón lo cambia y repetir el mismo lo quita
+// Un voto por persona. Pulsar otro botón lo cambia y repetir el mismo lo quita
 function votar(botId, clave, usuario, voto) {
   const { ruta, votos } = cargar(botId);
   const suyos = votos[clave] ??= {};
@@ -161,18 +110,25 @@ function votar(botId, clave, usuario, voto) {
 
 // ───── Mensaje ─────
 
-function crearResultado({ si, no }) {
-  if (!si && !no) return '🗳️ Nadie ha votado todavía';
-  const estado = si > no ? '🏆 **Va ganando**' : si < no ? '💀 **Va perdiendo**' : '🤝 **Van empatados**';
-  return `${estado} · 👍 ${si} · 👎 ${no}`;
+// Los ❓ son de quienes no la conocen y no cambian si gana o pierde
+function crearResultado({ si, no, nose }) {
+  if (!si && !no && !nose) return '🗳️ Nadie ha votado todavía';
+  let estado = '🤝 **Van empatados**';
+  if (si > no) estado = '🏆 **Va ganando**';
+  else if (si < no) estado = '💀 **Va perdiendo**';
+  else if (!si) estado = '❓ **Nadie la conoce**';
+  return `${estado} · 👍 ${si} · 👎 ${no} · ❓ ${nose}`;
 }
 
-const crearBotones = (clave, { si, no }) => [{
+const crearBotones = (clave, cuenta) => [{
   type: ComponentType.ActionRow,
   components: [
-    { type: ComponentType.Button, customId: `waifu:si:${clave}`, label: `Sí · ${si}`, emoji: { name: '👍' }, style: ButtonStyle.Success },
-    { type: ComponentType.Button, customId: `waifu:no:${clave}`, label: `No · ${no}`, emoji: { name: '👎' }, style: ButtonStyle.Danger },
-  ],
+    ['si', '👍', 'Sí', ButtonStyle.Success],
+    ['no', '👎', 'No', ButtonStyle.Danger],
+    ['nose', '❓', 'No la conozco', ButtonStyle.Secondary],
+  ].map(([voto, emoji, texto, style]) => (
+    { type: ComponentType.Button, customId: `waifu:${voto}:${clave}`, label: `${texto} · ${cuenta[voto]}`, emoji: { name: emoji }, style }
+  )),
 }];
 
 export default {

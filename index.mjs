@@ -138,7 +138,7 @@ const comandos = [
               '`/duelo [USUARIO]` reta a alguien a un duelo',
               '`/historial` muestra las victorias en duelos',
               '`/neko` manda una neko al azar',
-              '`/waifu` manda una streamer o waifu de anime para votar 👍 o 👎',
+              '`/waifu` manda una streamer o waifu de anime para votar 👍, 👎 o ❓',
               '`/proyectarse` te proyectas con un GIF',
               '`/decir [TEXTO]` el bot repite lo que escribas',
               '`/theweeknd` no me acuerdo',
