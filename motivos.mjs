@@ -21,7 +21,10 @@ const ERRORES = [
     'El video está protegido contra copias.'],
   [/unsupported url:.*\/login/i,
     'El sitio pidió iniciar sesión en vez de mostrar el video. Prueba con el enlace directo, no el de compartir.'],
-  [/no video in this post|no video could be found|is not a video|unsupported url|no video formats/i,
+  // Twitter contesta igual si el tweet no tiene video que si lo esconde
+  [/no video could be found in this tweet/i,
+    'No encontré un video en ese tweet. Si sí lo tiene, puede ser +18, y Twitter solo lo muestra con una cuenta.'],
+  [/no video in this post|is not a video|unsupported url|no video formats/i,
     'Ese enlace no tiene un video. Puede ser una foto o un perfil.'],
   [/premieres in|will begin in|not currently live|livestream has ended/i,
     'Es un en vivo o un estreno que no se puede descargar ahora.'],
