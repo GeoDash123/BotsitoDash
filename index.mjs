@@ -1,5 +1,5 @@
 import { Client, Events, GatewayIntentBits, ApplicationCommandOptionType, MessageFlags, REST } from 'discord.js';
-import descargar from './descargar.mjs';
+import descargar, { NOMBRES_DE_SITIOS } from './descargar.mjs';
 import audio from './audio.mjs';
 import img from './img.mjs';
 import youtube from './youtube.mjs';
@@ -159,7 +159,7 @@ const comandos = [
           },
           {
             name: 'ℹ️ Sobre las descargas',
-            value: 'Se pueden descargar de YouTube, TikTok, Facebook e Instagram.',
+            value: `Se pueden descargar de ${NOMBRES_DE_SITIOS}.`,
           },
         ],
       }],

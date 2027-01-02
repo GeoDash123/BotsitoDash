@@ -9,7 +9,11 @@ import { MAX_MINUTOS, explicarError, explicarRechazo } from './motivos.mjs';
 
 const run = promisify(execFile);
 const LIMITE = 19 * 1024 * 1024;
-const SITIOS = ['youtube.com', 'youtu.be', 'tiktok.com', 'facebook.com', 'fb.watch', 'instagram.com'];
+const SITIOS = [
+  'youtube.com', 'youtu.be', 'tiktok.com', 'facebook.com', 'fb.watch',
+  'instagram.com', 'kkinstagram.com', 'twitter.com', 'x.com',
+];
+export const NOMBRES_DE_SITIOS = 'YouTube, TikTok, Facebook, Instagram y Twitter (X)';
 
 export function permitido(texto) {
   try {
@@ -21,9 +25,13 @@ export function permitido(texto) {
   }
 }
 
+// kkinstagram solo cambia el dominio para que Discord muestre el video. yt-dlp necesita el enlace original
+function ponerOriginal(enlace) {
+  return enlace.replace(/^https:\/\/(?:[\w-]+\.)*kkinstagram\.com(?=[/?#]|$)/i, 'https://www.instagram.com');
+}
 
 async function descargar(i, url) {
-  if (!permitido(url)) return i.reply('Solo acepto YouTube, TikTok, Facebook e Instagram.');
+  if (!permitido(url)) return i.reply(`Solo acepto ${NOMBRES_DE_SITIOS}.`);
 
   await i.deferReply(); // descargar tarda más de 3 segundos
   const carpeta = await mkdtemp(path.join(tmpdir(), 'video-'));
@@ -86,7 +94,8 @@ function sacarEnlaces(mensaje) {
 
 // Crea las dos formas de usar un comando que recibe un enlace. Sin enlace usa el del mensaje al que
 // respondes y, si no respondes a nada, el último del canal que se pueda descargar
-export function conEnlace(accion) {
+export function conEnlace(accionOriginal) {
+  const accion = (i, url) => accionOriginal(i, ponerOriginal(url));
   const usarElUltimo = async (i, antesDe) => {
     const url = await buscarEnChat(i.channel, (m) => sacarEnlaces(m).find(permitido), antesDe);
     if (url) return accion(i, url);
